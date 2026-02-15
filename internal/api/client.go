@@ -964,11 +964,27 @@ func (c *Client) DeleteTask(taskID string) error {
 
 // ========== Collection Operations ==========
 
-// GetCollections retrieves all collections, optionally filtered by document IDs
+type CollectionListOptions struct {
+	DocumentIDs        string
+	DocumentFilterMode string
+}
+
 func (c *Client) GetCollections(documentIDs string) (*models.CollectionList, error) {
+	return c.GetCollectionsWithOptions(CollectionListOptions{DocumentIDs: documentIDs})
+}
+
+func (c *Client) GetCollectionsWithOptions(opts CollectionListOptions) (*models.CollectionList, error) {
+	params := url.Values{}
+	if opts.DocumentIDs != "" {
+		params.Set("documentIds", opts.DocumentIDs)
+	}
+	if opts.DocumentFilterMode != "" {
+		params.Set("documentFilterMode", opts.DocumentFilterMode)
+	}
+
 	path := "/collections"
-	if documentIDs != "" {
-		path = fmt.Sprintf("/collections?documentIds=%s", url.QueryEscape(documentIDs))
+	if encoded := params.Encode(); encoded != "" {
+		path = path + "?" + encoded
 	}
 
 	data, err := c.doRequest("GET", path, nil)
@@ -1172,17 +1188,18 @@ func (c *Client) SearchBlocks(blockID, pattern string, caseSensitive bool, befor
 
 // SearchOptions contains optional parameters for advanced document search.
 type SearchOptions struct {
-	Regexps              string
-	Location             string
-	FolderIDs            string
-	DocumentIDs          string
-	FetchMetadata        bool
-	CreatedDateGte       string
-	CreatedDateLte       string
-	LastModifiedDateGte  string
-	LastModifiedDateLte  string
-	DailyNoteDateGte     string
-	DailyNoteDateLte     string
+	Regexps             string
+	Location            string
+	FolderIDs           string
+	DocumentIDs         string
+	DocumentFilterMode  string
+	FetchMetadata       bool
+	CreatedDateGte      string
+	CreatedDateLte      string
+	LastModifiedDateGte string
+	LastModifiedDateLte string
+	DailyNoteDateGte    string
+	DailyNoteDateLte    string
 }
 
 // SearchDocumentsAdvanced searches for documents with full option support.
@@ -1197,10 +1214,13 @@ func (c *Client) SearchDocumentsAdvanced(query string, opts SearchOptions) (*mod
 		params.Set("location", opts.Location)
 	}
 	if opts.FolderIDs != "" {
-		params.Set("folderIDs", opts.FolderIDs)
+		params.Set("folderIds", opts.FolderIDs)
 	}
 	if opts.DocumentIDs != "" {
-		params.Set("documentIDs", opts.DocumentIDs)
+		params.Set("documentIds", opts.DocumentIDs)
+	}
+	if opts.DocumentFilterMode != "" {
+		params.Set("documentFilterMode", opts.DocumentFilterMode)
 	}
 	if opts.FetchMetadata {
 		params.Set("fetchMetadata", "true")
@@ -1243,15 +1263,15 @@ func (c *Client) SearchDocumentsAdvanced(query string, opts SearchOptions) (*mod
 
 // ListDocumentsOptions contains optional parameters for advanced document listing.
 type ListDocumentsOptions struct {
-	FolderID             string
-	Location             string
-	FetchMetadata        bool
-	CreatedDateGte       string
-	CreatedDateLte       string
-	LastModifiedDateGte  string
-	LastModifiedDateLte  string
-	DailyNoteDateGte     string
-	DailyNoteDateLte     string
+	FolderID            string
+	Location            string
+	FetchMetadata       bool
+	CreatedDateGte      string
+	CreatedDateLte      string
+	LastModifiedDateGte string
+	LastModifiedDateLte string
+	DailyNoteDateGte    string
+	DailyNoteDateLte    string
 }
 
 // GetDocumentsAdvanced retrieves documents with full option support.

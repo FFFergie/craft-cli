@@ -215,8 +215,14 @@ func TestClient_SearchDocumentsAdvanced(t *testing.T) {
 			if q.Get("location") != "personal" {
 				t.Errorf("Expected location 'personal', got %s", q.Get("location"))
 			}
-			if q.Get("folderIDs") != "folder-1" {
-				t.Errorf("Expected folderIDs 'folder-1', got %s", q.Get("folderIDs"))
+			if q.Get("folderIds") != "folder-1" {
+				t.Errorf("Expected folderIds 'folder-1', got %s", q.Get("folderIds"))
+			}
+			if q.Get("documentIds") != "doc-1,doc-2" {
+				t.Errorf("Expected documentIds 'doc-1,doc-2', got %s", q.Get("documentIds"))
+			}
+			if q.Get("documentFilterMode") != "exclude" {
+				t.Errorf("Expected documentFilterMode 'exclude', got %s", q.Get("documentFilterMode"))
 			}
 			if q.Get("fetchMetadata") != "true" {
 				t.Errorf("Expected fetchMetadata 'true', got %s", q.Get("fetchMetadata"))
@@ -242,6 +248,8 @@ func TestClient_SearchDocumentsAdvanced(t *testing.T) {
 		opts := SearchOptions{
 			Location:            "personal",
 			FolderIDs:           "folder-1",
+			DocumentIDs:         "doc-1,doc-2",
+			DocumentFilterMode:  "exclude",
 			FetchMetadata:       true,
 			CreatedDateGte:      "2025-01-01",
 			LastModifiedDateLte: "2025-12-31",

@@ -6,6 +6,7 @@ import (
 	"os"
 	"text/tabwriter"
 
+	"github.com/ashrafali/craft-cli/internal/api"
 	"github.com/ashrafali/craft-cli/internal/models"
 	"github.com/spf13/cobra"
 )
@@ -18,6 +19,7 @@ var collectionsCmd = &cobra.Command{
 Examples:
   craft collections list                                  # List all collections
   craft collections list --document ID                    # List collections in document
+  craft collections list --document ID1,ID2 --document-filter-mode exclude
   craft collections schema COLLECTION_ID                  # Get collection schema
   craft collections items COLLECTION_ID                   # List items in collection
   craft collections add COLLECTION_ID --title "New Item"  # Add item
@@ -26,13 +28,14 @@ Examples:
 }
 
 var (
-	collectionDocumentID    string
-	collectionSchemaFormat  string
-	collectionItemDepth     int
-	collectionItemTitle     string
-	collectionItemProps     string
-	collectionAllowNew      bool
-	collectionItemID        string
+	collectionDocumentID         string
+	collectionDocumentFilterMode string
+	collectionSchemaFormat       string
+	collectionItemDepth          int
+	collectionItemTitle          string
+	collectionItemProps          string
+	collectionAllowNew           bool
+	collectionItemID             string
 )
 
 var collectionsListCmd = &cobra.Command{
@@ -47,7 +50,16 @@ Use --document to filter collections by document ID.`,
 			return err
 		}
 
-		collections, err := client.GetCollections(collectionDocumentID)
+		if collectionDocumentFilterMode != "" && collectionDocumentFilterMode != "include" && collectionDocumentFilterMode != "exclude" {
+			return fmt.Errorf("invalid --document-filter-mode: %s (expected include or exclude)", collectionDocumentFilterMode)
+		}
+
+		opts := api.CollectionListOptions{DocumentIDs: collectionDocumentID}
+		if collectionDocumentID != "" {
+			opts.DocumentFilterMode = collectionDocumentFilterMode
+		}
+
+		collections, err := client.GetCollectionsWithOptions(opts)
 		if err != nil {
 			return err
 		}
@@ -239,6 +251,7 @@ func init() {
 
 	collectionsCmd.AddCommand(collectionsListCmd)
 	collectionsListCmd.Flags().StringVar(&collectionDocumentID, "document", "", "Filter by document ID")
+	collectionsListCmd.Flags().StringVar(&collectionDocumentFilterMode, "document-filter-mode", "include", "How to apply --document IDs: include or exclude")
 
 	collectionsCmd.AddCommand(collectionsSchemaCmd)
 	collectionsSchemaCmd.Flags().StringVar(&collectionSchemaFormat, "schema-format", "schema", "Schema format (default: schema)")

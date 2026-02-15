@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -12,17 +13,20 @@ import (
 )
 
 var (
-	searchDocument      string
-	searchRegex         string
-	searchCaseSensitive bool
-	searchContext        int
-	searchLocation      string
-	searchFolder        string
-	searchMetadata      bool
-	searchCreatedAfter  string
-	searchCreatedBefore string
-	searchModifiedAfter string
-	searchModifiedBefore string
+	searchDocument           string
+	searchDocuments          string
+	searchDocumentFilterMode string
+	searchRegex              string
+	searchCaseSensitive      bool
+	searchContext            int
+	searchLocation           string
+	searchFolder             string
+	searchMetadata           bool
+	searchCreatedAfter       string
+	searchCreatedBefore      string
+	searchModifiedAfter      string
+	searchModifiedBefore     string
+	searchWithLink           bool
 )
 
 var searchCmd = &cobra.Command{
@@ -35,6 +39,8 @@ Document search (default):
   craft search --regex "TODO|FIXME"
   craft search "project" --location daily_notes
   craft search "budget" --folder <folder-id> --metadata
+  craft search "planning" --documents doc1,doc2 --document-filter-mode exclude
+  craft search "roadmap" --with-link
   craft search --created-after 2024-01-01 --modified-before 2024-12-31 "report"
 
 Block search (with --document):
@@ -64,6 +70,8 @@ func init() {
 	rootCmd.AddCommand(searchCmd)
 
 	searchCmd.Flags().StringVar(&searchDocument, "document", "", "Document/block ID for block-level search")
+	searchCmd.Flags().StringVar(&searchDocuments, "documents", "", "Comma-separated document IDs to filter document search")
+	searchCmd.Flags().StringVar(&searchDocumentFilterMode, "document-filter-mode", "include", "How to apply --documents: include or exclude")
 	searchCmd.Flags().StringVar(&searchRegex, "regex", "", "RE2 regex pattern")
 	searchCmd.Flags().BoolVar(&searchCaseSensitive, "case-sensitive", false, "Case-sensitive matching (block search only)")
 	searchCmd.Flags().IntVar(&searchContext, "context", 5, "Number of surrounding blocks to include (block search only)")
@@ -74,6 +82,7 @@ func init() {
 	searchCmd.Flags().StringVar(&searchCreatedBefore, "created-before", "", "Filter: created on or before date (YYYY-MM-DD)")
 	searchCmd.Flags().StringVar(&searchModifiedAfter, "modified-after", "", "Filter: modified on or after date (YYYY-MM-DD)")
 	searchCmd.Flags().StringVar(&searchModifiedBefore, "modified-before", "", "Filter: modified on or before date (YYYY-MM-DD)")
+	searchCmd.Flags().BoolVar(&searchWithLink, "with-link", false, "Include deep links in non-JSON output")
 }
 
 // runBlockSearch executes a block-level search within a document.
@@ -102,7 +111,15 @@ func runBlockSearch(client *api.Client, args []string, format string) error {
 	}
 
 	printStatus("Found %d matching block(s)\n", len(result.Items))
-	return outputBlockSearchResults(result.Items, format)
+	if err := outputBlockSearchResults(result.Items, format); err != nil {
+		return err
+	}
+
+	if searchWithLink && !isJSONFormat(format) {
+		return outputBlockDeepLinks(client, result.Items)
+	}
+
+	return nil
 }
 
 // runDocumentSearch executes an advanced document search.
@@ -116,11 +133,19 @@ func runDocumentSearch(client *api.Client, args []string, format string) error {
 	if query == "" && searchRegex == "" {
 		return fmt.Errorf("search requires a query argument or --regex pattern")
 	}
+	if searchDocumentFilterMode != "" && searchDocumentFilterMode != "include" && searchDocumentFilterMode != "exclude" {
+		return fmt.Errorf("invalid --document-filter-mode: %s (expected include or exclude)", searchDocumentFilterMode)
+	}
+	if searchDocumentFilterMode != "" && searchDocuments == "" && searchDocumentFilterMode != "include" {
+		return fmt.Errorf("--document-filter-mode requires --documents")
+	}
 
 	opts := api.SearchOptions{
 		Regexps:             searchRegex,
 		Location:            searchLocation,
 		FolderIDs:           searchFolder,
+		DocumentIDs:         searchDocuments,
+		DocumentFilterMode:  searchDocumentFilterMode,
 		FetchMetadata:       searchMetadata,
 		CreatedDateGte:      searchCreatedAfter,
 		CreatedDateLte:      searchCreatedBefore,
@@ -142,7 +167,71 @@ func runDocumentSearch(client *api.Client, args []string, format string) error {
 	if format == FormatJSON {
 		return outputSearchResultsPayload(result, format)
 	}
-	return outputSearchResults(result.Items, format)
+	if err := outputSearchResults(result.Items, format); err != nil {
+		return err
+	}
+
+	if searchWithLink {
+		return outputDocumentDeepLinks(client, result.Items)
+	}
+
+	return nil
+}
+
+func outputDocumentDeepLinks(client *api.Client, items []models.SearchItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+
+	info, err := client.GetConnection()
+	if err != nil {
+		return err
+	}
+
+	template := info.URLTemplates.App
+	if template == "" {
+		return nil
+	}
+
+	fmt.Println()
+	fmt.Println("Deep Links")
+	for _, item := range items {
+		link := buildDeepLink(template, info.Space.ID, item.DocumentID)
+		fmt.Printf("- %s: %s\n", item.DocumentID, link)
+	}
+
+	return nil
+}
+
+func outputBlockDeepLinks(client *api.Client, items []models.BlockSearchResult) error {
+	if len(items) == 0 {
+		return nil
+	}
+
+	info, err := client.GetConnection()
+	if err != nil {
+		return err
+	}
+
+	template := info.URLTemplates.App
+	if template == "" {
+		return nil
+	}
+
+	fmt.Println()
+	fmt.Println("Deep Links")
+	for _, item := range items {
+		link := buildDeepLink(template, info.Space.ID, item.BlockID)
+		fmt.Printf("- %s: %s\n", item.BlockID, link)
+	}
+
+	return nil
+}
+
+func buildDeepLink(template, spaceID, blockID string) string {
+	link := strings.ReplaceAll(template, "{spaceId}", url.QueryEscape(spaceID))
+	link = strings.ReplaceAll(link, "{blockId}", url.QueryEscape(blockID))
+	return link
 }
 
 // --- Block search output functions ---

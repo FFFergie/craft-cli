@@ -84,6 +84,39 @@ func TestClient_GetCollections(t *testing.T) {
 			t.Errorf("Expected document ID 'doc1', got %s", result.Items[0].DocumentID)
 		}
 	})
+
+	t.Run("with document filter mode", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" {
+				t.Errorf("Expected GET method, got %s", r.Method)
+			}
+			if r.URL.Path != "/collections" {
+				t.Errorf("Expected path /collections, got %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("documentIds") != "doc1,doc2" {
+				t.Errorf("Expected documentIds 'doc1,doc2', got %s", r.URL.Query().Get("documentIds"))
+			}
+			if r.URL.Query().Get("documentFilterMode") != "exclude" {
+				t.Errorf("Expected documentFilterMode 'exclude', got %s", r.URL.Query().Get("documentFilterMode"))
+			}
+
+			response := models.CollectionList{Items: []models.Collection{{ID: "col1"}}}
+			json.NewEncoder(w).Encode(response)
+		}))
+		defer server.Close()
+
+		client := NewClient(server.URL)
+		result, err := client.GetCollectionsWithOptions(CollectionListOptions{
+			DocumentIDs:        "doc1,doc2",
+			DocumentFilterMode: "exclude",
+		})
+		if err != nil {
+			t.Fatalf("GetCollectionsWithOptions() error = %v", err)
+		}
+		if len(result.Items) != 1 {
+			t.Errorf("Expected 1 collection, got %d", len(result.Items))
+		}
+	})
 }
 
 func TestClient_GetCollectionSchema(t *testing.T) {
